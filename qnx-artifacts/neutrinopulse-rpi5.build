@@ -1,0 +1,42 @@
+# NeutrinoPulse Studio — QNX SDP 8.0 Bootable IFS Build Script
+# Target: Raspberry Pi 5 (bcm2712) / QEMU (aarch64le)
+# Command: mkifs -v neutrinopulse-rpi5.build neutrinopulse-rpi5.ifs
+
+[image=0x80000]
+[virtual=aarch64le,raw] .bootstrap = {
+    startup-bcm2712-rpi5 -v -D miniuart
+    PATH=/proc/boot:/bin:/usr/bin LD_LIBRARY_PATH=/proc/boot:/lib:/usr/lib procnto-smp-instr -v
+}
+
+[+script] .script = {
+    display_msg "Booting NeutrinoPulse QNX SDP 8.0 (BCM2712 / aarch64le)..."
+    slogger2 -s 32768 &
+    pps -m /pps &
+    waitfor /pps 4
+
+    /proc/boot/neutrino_ipc_server &
+    waitfor /dev/neutrinopulse0 4
+    /proc/boot/neutrino_ipc_client &
+
+    devc-pty &
+    ksh &
+}
+
+[type=link] /bin/sh = /proc/boot/ksh
+[type=link] /dev/console = /dev/ser1
+[type=link] /tmp = /dev/shmem
+
+libc.so
+libpps.so
+libslog2.so
+
+[data=copy]
+devc-pty
+ksh
+slogger2
+slog2info
+pps
+pidin
+
+neutrino_ipc_server = build/neutrino_ipc_server
+neutrino_ipc_client = build/neutrino_ipc_client

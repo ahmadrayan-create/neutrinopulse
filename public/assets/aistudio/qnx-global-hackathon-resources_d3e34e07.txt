@@ -1,0 +1,93 @@
+================================================================================
+QNX GLOBAL HACKATHON (QNX EVERYWHERE) — COMPLETE RESOURCE & LINK PACK
+================================================================================
+Generated: December 15, 2026
+Status Alert: Final submission deadline is TODAY, December 15, 2026 (~4 hours left from 8:11 PM PKT announcement).
+
+--------------------------------------------------------------------------------
+1. HACKATHON OVERVIEW & SUBMISSION
+--------------------------------------------------------------------------------
+* Event: First QNX Global Hackathon (QNX 8.0 / QNX Everywhere)
+* Prize Pool: $50,000 across multiple categories
+* What Counts: Building real-time robotics/embedded apps on QNX 8.0, writing drivers, porting software/games to QNX, creating developer tooling, or submitting QNX Codelabs PRs.
+* Official Devpost Portal & Submission Link:
+  https://qnx.devpost.com/?utm_medium=social&utm_source=discord&utm_campaign=fy27-q3-hackathon
+* 2-Weeks-Left Reminder & Codelab PR Note (Open PRs judged as submitted):
+  https://www.youtube.com/shorts/uEZN94U5QJo
+* Final Submission Reminder ($50K in Prizes — Due Dec 15):
+  https://youtube.com/shorts/sNbBizcSmHY?si=V4jmgodlQdQgG9Us
+
+--------------------------------------------------------------------------------
+2. GETTING STARTED, FREE LICENSES & HARDWARE (RASPBERRY PI 4/5 & X86-64)
+--------------------------------------------------------------------------------
+* QNX 8.0 on Raspberry Pi 5: Free License, VS Code, Hand Tracking Demo (Devpost Live Demo Recording):
+  https://youtu.be/wED19xeEhUg?si=8MpvcHnEi-bHn1Yj
+* Build a Custom QNX OS Image: Raspberry Pi 5 & x86-64 BSP Tutorial (Video):
+  https://www.youtube.com/watch?v=Ebqk64WpAL8
+* Raspberry Pi 5 BSP Source Repository (GitHub):
+  https://github.com/qnx/bsp_raspberrypi-bcm2712-rpi5
+* Jan 2026 Release: Pi 5 Images, DDKs & Developer Desktop Updates:
+  https://devblog.qnx.com/jan-2026-release-pi-5-images-ddks-developer-desktop-updates/
+* March 2026 Updates: Self-Hosted QNX Developer Desktop for Pi 4 & Pi 5:
+  https://devblog.qnx.com/march-2026-updates-developer-desktop-for-pi-4-and-5/?ref=discord
+* QNX Self-Hosted Developer Desktop — Initial Release (QEMU VM on Ubuntu):
+  https://devblog.qnx.com/qnx-self-hosted-developer-desktop-initial-release/?ref=discord
+* CRITICAL FIX — eMudhra CA Store Issue (Patch for Quick Start Target Image 805r1 and older):
+  https://qnx.software/en/blog/2026/emudhra-ca-issue
+
+--------------------------------------------------------------------------------
+3. DEVELOPMENT TOOLS, VS CODE, PACKAGES & HYPERVISOR
+--------------------------------------------------------------------------------
+* Free QNX Training Course: QNX Toolkit for VS Code:
+  https://devblog.qnx.com/new-qnx-training-qnx-toolkit-for-vs-code/
+* QNX Toolkit for VS Code 1.1 (System Profiler & Seamless Dev):
+  https://devblog.qnx.com/qnx-toolkit-for-vs-code-1-1-smarter-faster-seamless-development/?ref=discord
+* Debugging Open Source Projects with VS Code and QNX Toolkit:
+  https://qnx.software/en/blog/2026/debugging-open-source-projects-with-vs-code-and-qnx-toolkit
+* Conan 2 for QNX: Modern C/C++ Package Manager Guide:
+  https://devblog.qnx.com/conan-2-for-qnx-a-modern-c-c-package-manager/?ref=discord
+* Free Access to QNX Hypervisor (Non-commercial prototyping & multi-guest on Pi 4B):
+  https://devblog.qnx.com/free-access-to-qnx-hypervisor-with-qnx-everywhere/?ref=discord
+
+--------------------------------------------------------------------------------
+4. OPEN-SOURCE REPOSITORIES, DRIVERS & AI ACCELERATOR PORTS
+--------------------------------------------------------------------------------
+* QNX POSIX Publish-Subscribe (QPP) Signal Exchange for Software-Defined Vehicles (Blog):
+  https://qnx.software/en/blog/2026/qnx-open-sources-the-posix-publish-subscribe-project
+* QNX POSIX Publish-Subscribe (QPP) Source Repository (GitHub):
+  https://github.com/qnx/qnx-posix-publish-subscribe/tree/main
+* Hailo-8 AI Accelerator Runtime Library for QNX (GitHub):
+  https://github.com/qnx-ports/hailort
+* Hailo-8 Custom PCIe Driver for Raspberry Pi 5 on QNX (GitHub):
+  https://github.com/qnx/hailo8-qnx-pcie-driver
+* Pong with Godot on QNX (Sample Game/Port Guide):
+  https://devblog.qnx.com/pong-with-godot-on-qnx/?ref=discord
+
+--------------------------------------------------------------------------------
+5. CODELABS, FREE TRAINING COURSES & VIDEO TUTORIALS
+--------------------------------------------------------------------------------
+* Introducing QNX Codelabs (Step-by-step hands-on labs & open PR contributions):
+  https://qnx.software/en/blog/2026/introducing-qnx-codelabs
+* Free Digitized QNX Training Catalog (Drivers, Hypervisor, Security, Threading, IPC):
+  https://devblog.qnx.com/new-qnx-training-drivers-hypervisor-security-threading-ipc-and-more/
+* QNX Developer Diaries (Official YouTube Technical Playlist):
+  https://www.youtube.com/playlist?list=PLQuQylUrA9Ac
+
+--------------------------------------------------------------------------------
+6. COMMUNITY, BENCHMARKS & BACKGROUND ARTICLES
+--------------------------------------------------------------------------------
+* QNX & LOLA: Why AI Doesn't Eliminate Expertise (Real-Time Linux vs. QNX Benchmark):
+  https://qnx.software/en/blog/2026/why-ai-does-not-eliminate-expertise
+* Judging India's First QNX Everywhere Hackathon (Hyderabad Finale Recap):
+  https://qnx.software/en/blog/2026/judging-the-first-qnx-everywhere-hackathon-in-india?utm_medium=discord&utm_source=discord&utm_campaign=johndiscord
+* QNX Engineering Reddit AMA Thread (r/QNX):
+  https://www.reddit.com/r/QNX/comments/1wh4v9j/ask_me_and_our_engineers_anything_about_qnx/
+* QNX Everywhere on the Code The Future Podcast:
+  https://devblog.qnx.com/qnx-everywhere-code-the-future-podcast/?ref=discord
+
+--------------------------------------------------------------------------------
+7. SECURITY & DISCORD SUPPORT REMINDERS
+--------------------------------------------------------------------------------
+* Need Help? Ask directly in the Discord #help-forum channel.
+* Security Notice: QNX Team members will NEVER DM you first asking you to modify your Discord profile or account (beware of impersonators such as "johnatqnx.").
+================================================================================

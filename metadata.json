@@ -1,0 +1,6 @@
+{
+  "name": "NeutrinoPulse Studio",
+  "description": "Host-based QNX SDP 8.0 IPC, Real-Time Scheduling & IFS Image Workbench for deterministic microkernel verification and artifact generation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
