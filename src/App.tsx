@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { DEFAULT_QNX_PRESETS } from './data/presets';
 import { generateQnxArtifacts } from './engine/qnxArtifactGenerator';
