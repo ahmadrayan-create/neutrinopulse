@@ -3,6 +3,7 @@ import { Plus, Trash2, Cpu } from 'lucide-react';
 import type {
   IpcChannelEdge,
   IpcMechanism,
+  QnxBuildConfig,
   QnxProcessNode,
   QnxProcessRole,
   QnxSchedPolicy,
@@ -12,6 +13,7 @@ import type { SynthesisSource } from '../services/geminiService';
 interface ProcessChannelInspectorProps {
   nodes: QnxProcessNode[];
   edges: IpcChannelEdge[];
+  buildConfig: QnxBuildConfig;
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
   onSelectNode: (id: string) => void;
@@ -20,7 +22,9 @@ interface ProcessChannelInspectorProps {
   onUpdateNode: (node: QnxProcessNode) => void;
   onDeleteNode: (id: string) => void;
   onAddEdge: (edge: Omit<IpcChannelEdge, 'id'>) => void;
+  onUpdateEdge: (edge: IpcChannelEdge) => void;
   onDeleteEdge: (id: string) => void;
+  onUpdateBuildConfig: (updater: (prev: QnxBuildConfig) => QnxBuildConfig) => void;
   onSynthesize: (prompt: string) => Promise<void>;
   isSynthesizing: boolean;
   synthesisSource: SynthesisSource | null;
@@ -29,6 +33,7 @@ interface ProcessChannelInspectorProps {
 export const ProcessChannelInspector: React.FC<ProcessChannelInspectorProps> = ({
   nodes,
   edges,
+  buildConfig,
   selectedNodeId,
   selectedEdgeId,
   onSelectNode,
@@ -37,12 +42,15 @@ export const ProcessChannelInspector: React.FC<ProcessChannelInspectorProps> = (
   onUpdateNode,
   onDeleteNode,
   onAddEdge,
+  onUpdateEdge,
   onDeleteEdge,
+  onUpdateBuildConfig,
   onSynthesize,
   isSynthesizing,
   synthesisSource,
 }) => {
   const selectedNode = nodes.find((n) => n.id === selectedNodeId) ?? nodes[0] ?? null;
+  const selectedEdge = edges.find((e) => e.id === selectedEdgeId) ?? null;
 
   const [fromId, setFromId] = useState<string>(nodes[0]?.id ?? '');
   const [toId, setToId] = useState<string>(nodes[1]?.id ?? nodes[0]?.id ?? '');
@@ -66,7 +74,7 @@ export const ProcessChannelInspector: React.FC<ProcessChannelInspectorProps> = (
       mechanism,
       payloadBytes: Math.max(16, payloadBytes),
       timeoutUs: mechanism === 'MsgSend_Sync' ? 1000 : 0,
-      channelSymbol: `NP_${mechanism === 'MsgSend_Sync' ? 'CHID' : 'PULSE'}_${edges.length + 1}`,
+      channelSymbol: `NP_${mechanism === 'MsgSend_Sync' ? 'CHID' : mechanism === 'Pulse_Async' ? 'PULSE' : 'PPS'}_${edges.length + 1}`,
     });
   };
 
@@ -111,7 +119,7 @@ export const ProcessChannelInspector: React.FC<ProcessChannelInspectorProps> = (
               >
                 <span className="truncate font-mono">{node.name}</span>
                 <span className="ml-2 shrink-0 font-mono text-[11px] tabular-nums text-[#38BDF8]">
-                  P{node.priority}
+                  C{node.coreAffinity} · P{node.priority}
                 </span>
               </button>
               <button
@@ -241,6 +249,23 @@ export const ProcessChannelInspector: React.FC<ProcessChannelInspectorProps> = (
                 className="mt-1 w-full rounded border border-[#1F2937] bg-[#0B0E11] px-2 py-1.5 font-mono text-xs tabular-nums text-[#F3F4F6] focus:border-[#00E5A8] focus:outline-none"
               />
             </label>
+
+            <label className="col-span-2 block text-[11px] text-[#9CA3AF]">
+              Device / PPS Namespace Path
+              <input
+                type="text"
+                aria-label="Device or PPS Path"
+                placeholder="/dev/neutrinopulse0 or /pps/qnx/state"
+                value={selectedNode.ppsPath ?? ''}
+                onChange={(e) =>
+                  onUpdateNode({
+                    ...selectedNode,
+                    ppsPath: e.target.value,
+                  })
+                }
+                className="mt-1 w-full rounded border border-[#1F2937] bg-[#0B0E11] px-2 py-1.5 font-mono text-xs text-[#F3F4F6] placeholder-[#6B7280] focus:border-[#00E5A8] focus:outline-none"
+              />
+            </label>
           </div>
         </div>
       )}
@@ -268,7 +293,11 @@ export const ProcessChannelInspector: React.FC<ProcessChannelInspectorProps> = (
                     {fromName} → {toName}
                   </span>
                   <span className="ml-1 shrink-0 text-[#00E5A8]">
-                    {edge.mechanism === 'MsgSend_Sync' ? 'MsgSend' : edge.mechanism === 'Pulse_Async' ? 'Pulse' : 'PPS'}
+                    {edge.mechanism === 'MsgSend_Sync'
+                      ? 'MsgSend'
+                      : edge.mechanism === 'Pulse_Async'
+                        ? 'Pulse'
+                        : 'PPS'}
                   </span>
                 </button>
                 <button
@@ -283,6 +312,94 @@ export const ProcessChannelInspector: React.FC<ProcessChannelInspectorProps> = (
             );
           })}
         </div>
+
+        {/* Selected IPC Channel Editor */}
+        {selectedEdge && (
+          <div
+            data-testid="selected-edge-editor"
+            className="space-y-2 rounded border border-[#38BDF8]/40 bg-[#0B0E11] p-2"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[11px] font-semibold text-[#38BDF8]">
+                Selected IPC Channel
+              </span>
+              <button
+                type="button"
+                onClick={() => onDeleteEdge(selectedEdge.id)}
+                className="text-[11px] font-medium text-[#EF4444] hover:underline"
+              >
+                Delete Channel
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <label className="col-span-2 block text-[10px] text-[#9CA3AF]">
+                Channel Symbol
+                <input
+                  type="text"
+                  aria-label="Channel Symbol"
+                  value={selectedEdge.channelSymbol}
+                  onChange={(e) =>
+                    onUpdateEdge({ ...selectedEdge, channelSymbol: e.target.value })
+                  }
+                  className="mt-0.5 w-full rounded border border-[#1F2937] bg-[#12171D] px-2 py-1 font-mono text-[11px] text-[#F3F4F6] focus:border-[#38BDF8] focus:outline-none"
+                />
+              </label>
+              <label className="col-span-2 block text-[10px] text-[#9CA3AF]">
+                Mechanism
+                <select
+                  aria-label="Selected Channel Mechanism"
+                  value={selectedEdge.mechanism}
+                  onChange={(e) =>
+                    onUpdateEdge({
+                      ...selectedEdge,
+                      mechanism: e.target.value as IpcMechanism,
+                    })
+                  }
+                  className="mt-0.5 w-full rounded border border-[#1F2937] bg-[#12171D] px-2 py-1 font-mono text-[11px] text-[#F3F4F6] focus:border-[#38BDF8] focus:outline-none"
+                >
+                  <option value="MsgSend_Sync">MsgSend_Sync</option>
+                  <option value="Pulse_Async">Pulse_Async</option>
+                  <option value="PPS_Delta">PPS_Delta</option>
+                </select>
+              </label>
+              <label className="block text-[10px] text-[#9CA3AF]">
+                Payload (bytes)
+                <input
+                  type="number"
+                  aria-label="Selected Channel Payload"
+                  min={16}
+                  max={4096}
+                  value={selectedEdge.payloadBytes}
+                  onChange={(e) =>
+                    onUpdateEdge({
+                      ...selectedEdge,
+                      payloadBytes: Math.max(16, Math.min(4096, Number(e.target.value) || 64)),
+                    })
+                  }
+                  className="mt-0.5 w-full rounded border border-[#1F2937] bg-[#12171D] px-2 py-1 font-mono text-[11px] tabular-nums text-[#F3F4F6]"
+                />
+              </label>
+              <label className="block text-[10px] text-[#9CA3AF]">
+                Timeout (us)
+                <input
+                  type="number"
+                  aria-label="Selected Channel Timeout"
+                  min={0}
+                  max={100000}
+                  step={50}
+                  value={selectedEdge.timeoutUs}
+                  onChange={(e) =>
+                    onUpdateEdge({
+                      ...selectedEdge,
+                      timeoutUs: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  className="mt-0.5 w-full rounded border border-[#1F2937] bg-[#12171D] px-2 py-1 font-mono text-[11px] tabular-nums text-[#F3F4F6]"
+                />
+              </label>
+            </div>
+          </div>
+        )}
 
         {nodes.length >= 2 && (
           <form onSubmit={handleAddChannel} className="grid grid-cols-2 gap-1.5 pt-1">
@@ -342,6 +459,54 @@ export const ProcessChannelInspector: React.FC<ProcessChannelInspectorProps> = (
         )}
       </div>
 
+      {/* IFS Target Services */}
+      <div className="space-y-1.5 border-t border-[#1F2937] pt-2.5">
+        <div className="text-xs font-medium text-[#F3F4F6]">IFS Target Services</div>
+        <div className="flex items-center gap-4 text-[11px] text-[#D1D5DB]">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 font-mono">
+            <input
+              type="checkbox"
+              checked={buildConfig.enablePps}
+              onChange={(e) => {
+                const nextPps = e.target.checked;
+                onUpdateBuildConfig((prev) => {
+                  let snippet = prev.bootScriptSnippet;
+                  if (nextPps && !snippet.includes('pps')) {
+                    snippet = snippet.replace(
+                      '[+script] .script = {',
+                      '[+script] .script = {\n    pps -m /pps &'
+                    );
+                  } else if (!nextPps) {
+                    snippet = snippet
+                      .replace(/\n?\s*pps -m \/pps &/g, '')
+                      .replace(/\n?\s*waitfor \/pps 4/g, '');
+                  }
+                  return { ...prev, enablePps: nextPps, bootScriptSnippet: snippet };
+                });
+              }}
+              className="accent-[#00E5A8]"
+            />
+            <span>QNX PPS (/pps)</span>
+          </label>
+
+          <label className="inline-flex cursor-pointer items-center gap-1.5 font-mono">
+            <input
+              type="checkbox"
+              checked={buildConfig.enableSlog2}
+              onChange={(e) => {
+                const nextSlog2 = e.target.checked;
+                onUpdateBuildConfig((prev) => ({
+                  ...prev,
+                  enableSlog2: nextSlog2,
+                }));
+              }}
+              className="accent-[#00E5A8]"
+            />
+            <span>slogger2</span>
+          </label>
+        </div>
+      </div>
+
       {/* AI Architecture Synthesizer (Probabilistic Layer) */}
       <div className="space-y-2 border-t border-[#1F2937] pt-2.5">
         <div className="flex items-center justify-between">
@@ -352,6 +517,9 @@ export const ProcessChannelInspector: React.FC<ProcessChannelInspectorProps> = (
             </span>
           )}
         </div>
+        <p className="text-[11px] leading-snug text-[#F59E0B]">
+          Advisory AI Drafting — Generated topologies are untrusted proposals until verified by the deterministic QNX engine.
+        </p>
         <form onSubmit={handleSynthesizeSubmit} className="space-y-2">
           <textarea
             rows={2}

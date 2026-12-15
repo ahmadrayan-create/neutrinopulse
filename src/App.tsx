@@ -15,7 +15,14 @@ import {
   synthesizeTopologyFromPrompt,
   type SynthesisSource,
 } from './services/geminiService';
-import type { IpcChannelEdge, QnxProcessNode, QnxSystemPreset, QnxTargetArch } from './types/qnx';
+import type {
+  IpcChannelEdge,
+  QnxBoardProfile,
+  QnxBuildConfig,
+  QnxProcessNode,
+  QnxSystemPreset,
+  QnxTargetArch,
+} from './types/qnx';
 import { IpcTopologyCanvas } from './components/IpcTopologyCanvas';
 import { WcetOscilloscope } from './components/WcetOscilloscope';
 import { ProcessChannelInspector } from './components/ProcessChannelInspector';
@@ -76,16 +83,46 @@ export default function App() {
     updateActivePreset((prev) => {
       const nextFlag = arch === 'x86_64' ? '-Vgcc_ntox86_64' : '-Vgcc_ntoaarch64le';
       const cleanedFlags = prev.buildConfig.qccFlags.filter((f) => !f.startsWith('-Vgcc_nto'));
+      const nextBoard: QnxBoardProfile =
+        arch === 'x86_64'
+          ? 'qemu-x86_64'
+          : prev.buildConfig.boardProfile === 'rpi5-bcm2712'
+            ? 'rpi5-bcm2712'
+            : 'qemu-aarch64le';
       return {
         ...prev,
         buildConfig: {
           ...prev.buildConfig,
           targetArch: arch,
-          boardProfile: arch === 'x86_64' ? 'qemu-x86_64' : 'rpi5-bcm2712',
+          boardProfile: nextBoard,
           qccFlags: [nextFlag, ...cleanedFlags],
         },
       };
     });
+  };
+
+  const handleSelectBoard = (board: QnxBoardProfile) => {
+    updateActivePreset((prev) => {
+      const nextArch: QnxTargetArch = board === 'qemu-x86_64' ? 'x86_64' : 'aarch64le';
+      const nextFlag = nextArch === 'x86_64' ? '-Vgcc_ntox86_64' : '-Vgcc_ntoaarch64le';
+      const cleanedFlags = prev.buildConfig.qccFlags.filter((f) => !f.startsWith('-Vgcc_nto'));
+      return {
+        ...prev,
+        buildConfig: {
+          ...prev.buildConfig,
+          targetArch: nextArch,
+          boardProfile: board,
+          qccFlags: [nextFlag, ...cleanedFlags],
+        },
+      };
+    });
+  };
+
+  const handleUpdateBuildConfig = (updater: (prev: QnxBuildConfig) => QnxBuildConfig) => {
+    updateActivePreset((prev) => ({
+      ...prev,
+      buildConfig: updater(prev.buildConfig),
+    }));
   };
 
   const handleAddNode = () => {
@@ -107,6 +144,7 @@ export default function App() {
       nodes: [...prev.nodes, newNode],
     }));
     setSelectedNodeId(newId);
+    setSelectedEdgeId(null);
   };
 
   const handleUpdateNode = (updated: QnxProcessNode) => {
@@ -135,6 +173,13 @@ export default function App() {
       edges: [...prev.edges, newEdge],
     }));
     setSelectedEdgeId(newEdge.id);
+  };
+
+  const handleUpdateEdge = (updated: IpcChannelEdge) => {
+    updateActivePreset((prev) => ({
+      ...prev,
+      edges: prev.edges.map((e) => (e.id === updated.id ? updated : e)),
+    }));
   };
 
   const handleDeleteEdge = (id: string) => {
@@ -284,14 +329,14 @@ export default function App() {
           <>
             {/* Workspace Control Strip */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#1F2937] bg-[#12171D] px-3.5 py-2.5">
-              <div className="flex w-full min-w-0 flex-wrap items-center gap-3 lg:w-auto lg:flex-1">
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-2.5 lg:w-auto lg:flex-1">
                 <label className="flex w-full min-w-0 items-center gap-2 text-xs text-[#9CA3AF] sm:w-auto">
                   <span className="whitespace-nowrap shrink-0">System Preset</span>
                   <select
                     aria-label="System Preset"
                     value={activePreset.id}
                     onChange={(e) => handleSelectPreset(e.target.value)}
-                    className="w-full min-w-0 flex-1 rounded border border-[#1F2937] bg-[#0B0E11] px-2.5 py-1.5 text-xs font-medium text-[#F3F4F6] focus:border-[#00E5A8] focus:outline-none sm:max-w-[320px]"
+                    className="w-full min-w-0 flex-1 rounded border border-[#1F2937] bg-[#0B0E11] px-2.5 py-1.5 text-xs font-medium text-[#F3F4F6] focus:border-[#00E5A8] focus:outline-none sm:max-w-[300px]"
                   >
                     {presets.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -329,6 +374,17 @@ export default function App() {
                     aarch64le
                   </button>
                 </div>
+
+                <select
+                  aria-label="Target Board Profile"
+                  value={activePreset.buildConfig.boardProfile}
+                  onChange={(e) => handleSelectBoard(e.target.value as QnxBoardProfile)}
+                  className="rounded border border-[#1F2937] bg-[#0B0E11] px-2 py-1 font-mono text-[11px] text-[#F3F4F6] focus:border-[#38BDF8] focus:outline-none"
+                >
+                  <option value="qemu-x86_64">qemu-x86_64</option>
+                  <option value="qemu-aarch64le">qemu-aarch64le</option>
+                  <option value="rpi5-bcm2712">rpi5-bcm2712</option>
+                </select>
               </div>
 
               <div className="flex flex-wrap items-center gap-4">
@@ -341,7 +397,7 @@ export default function App() {
                   {report.isDeterministicSafe ? '● VERIFIED SAFE' : '✖ FAULT DETECTED'}
                 </span>
                 <span className="hidden font-mono text-xs text-[#9CA3AF] sm:inline">
-                  {activePreset.domain} · {activePreset.buildConfig.boardProfile}
+                  {activePreset.domain}
                 </span>
                 <button
                   type="button"
@@ -360,6 +416,7 @@ export default function App() {
                 <ProcessChannelInspector
                   nodes={activePreset.nodes}
                   edges={activePreset.edges}
+                  buildConfig={activePreset.buildConfig}
                   selectedNodeId={selectedNodeId}
                   selectedEdgeId={selectedEdgeId}
                   onSelectNode={setSelectedNodeId}
@@ -368,7 +425,9 @@ export default function App() {
                   onUpdateNode={handleUpdateNode}
                   onDeleteNode={handleDeleteNode}
                   onAddEdge={handleAddEdge}
+                  onUpdateEdge={handleUpdateEdge}
                   onDeleteEdge={handleDeleteEdge}
+                  onUpdateBuildConfig={handleUpdateBuildConfig}
                   onSynthesize={handleSynthesize}
                   isSynthesizing={isSynthesizing}
                   synthesisSource={synthesisSource}
@@ -390,6 +449,7 @@ export default function App() {
                 <WcetOscilloscope
                   nodes={activePreset.nodes}
                   report={report}
+                  boardProfile={activePreset.buildConfig.boardProfile}
                   selectedNodeId={selectedNodeId}
                   onSelectNode={setSelectedNodeId}
                 />

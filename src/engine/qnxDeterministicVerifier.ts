@@ -1,4 +1,5 @@
 import type {
+  CoreRmaMetric,
   IpcChannelEdge,
   QnxProcessNode,
   QnxSystemPreset,
@@ -117,7 +118,7 @@ export function verifyQnxSystem(system: QnxSystemPreset): VerificationReport {
     });
   }
 
-  // 2. QNX-SCHED-002: SCHED_FIFO Priority Inversion & Starvation Risk
+  // 2. QNX-SCHED-002: SCHED_FIFO Priority Inversion & Per-Core RMPA Ordering
   const inversionFindings: string[] = [];
   const inversionAffected = new Set<string>();
 
@@ -144,31 +145,61 @@ export function verifyQnxSystem(system: QnxSystemPreset): VerificationReport {
     }
   }
 
+  // Check Rate-Monotonic Priority Assignment (shorter period should have >= priority on same coreAffinity)
+  const nodesByCore = new Map<number, QnxProcessNode[]>();
+  for (const node of system.nodes) {
+    const list = nodesByCore.get(node.coreAffinity) ?? [];
+    list.push(node);
+    nodesByCore.set(node.coreAffinity, list);
+  }
+  for (const [coreId, coreNodes] of nodesByCore.entries()) {
+    for (let i = 0; i < coreNodes.length; i++) {
+      for (let j = i + 1; j < coreNodes.length; j++) {
+        const a = coreNodes[i];
+        const b = coreNodes[j];
+        if (a.periodUs <= 0 || b.periodUs <= 0) continue;
+        if (a.periodUs < b.periodUs && a.priority < b.priority) {
+          inversionFindings.push(
+            `RMPA violation on Core ${coreId}: ${a.name} (${a.periodUs}us, prio ${a.priority}) has shorter period than ${b.name} (${b.periodUs}us, prio ${b.priority})`
+          );
+          inversionAffected.add(a.id);
+          inversionAffected.add(b.id);
+        } else if (b.periodUs < a.periodUs && b.priority < a.priority) {
+          inversionFindings.push(
+            `RMPA violation on Core ${coreId}: ${b.name} (${b.periodUs}us, prio ${b.priority}) has shorter period than ${a.name} (${a.periodUs}us, prio ${a.priority})`
+          );
+          inversionAffected.add(a.id);
+          inversionAffected.add(b.id);
+        }
+      }
+    }
+  }
+
   if (inversionFindings.length > 0) {
     issues.push({
       id: 'issue-sched-inversion',
       severity: 'WARNING',
       ruleCode: 'QNX-SCHED-002',
-      title: 'SCHED_FIFO Priority Inversion / Starvation Risk',
-      deterministicProof: `Detected ${inversionFindings.length} synchronous IPC priority inversion path(s): ${inversionFindings.join(' | ')}. Without _NTO_CHF_FIXED_PRIORITY / ceiling protection or server priority >= client priority, intermediate threads can preempt the server while the high-priority client remains REPLY-blocked.`,
+      title: 'SCHED_FIFO Priority Inversion / RMPA Violation',
+      deterministicProof: `Detected ${inversionFindings.length} scheduling anomaly(s): ${inversionFindings.join(' | ')}. Without priority ceiling alignment and Rate-Monotonic Priority Assignment on shared SMP cores, higher-rate or higher-priority threads suffer unbounded preemption delay.`,
       affectedIds: Array.from(inversionAffected),
       remediation:
-        'Raise target server SCHED_FIFO priority >= calling client priority (or configure priority inheritance on ChannelCreate(_NTO_CHF_FIXED_PRIORITY) boundaries and elevate worker threads).',
+        'Raise target server SCHED_FIFO priority >= calling client priority and assign higher priorities to shorter-period tasks on the same coreAffinity.',
     });
   } else {
     issues.push({
       id: 'issue-sched-pass',
       severity: 'PASS',
       ruleCode: 'QNX-SCHED-002',
-      title: 'SCHED_FIFO Priority Ceiling Preserved',
+      title: 'SCHED_FIFO Priority Ceiling & RMPA Preserved',
       deterministicProof:
-        'All synchronous MsgSend() channels satisfy server priority ceiling alignment and zero resource-manager priority inversions were detected.',
+        'All synchronous MsgSend() channels satisfy server priority ceiling alignment and all shared-core tasks follow Rate-Monotonic Priority Assignment.',
       affectedIds: [],
-      remediation: 'No action required. Priority inheritance and ceiling invariants hold.',
+      remediation: 'No action required. Priority ceiling and RMPA invariants hold.',
     });
   }
 
-  // 3. QNX-WCET-003: Rate-Monotonic Schedulability & CPU Utilization
+  // 3. QNX-WCET-003: SMP Multi-Core Rate-Monotonic Schedulability & CPU Utilization
   const n = system.nodes.length;
   let totalUtil = 0;
   const invalidPeriodNodes: string[] = [];
@@ -181,12 +212,34 @@ export function verifyQnxSystem(system: QnxSystemPreset): VerificationReport {
     }
     const u = (node.wcetUs / node.periodUs) * 100;
     totalUtil += u;
-    breakdown.push(`${node.name}: ${node.wcetUs}/${node.periodUs}us (${u.toFixed(1)}%)`);
+    breakdown.push(`${node.name}[C${node.coreAffinity}]: ${node.wcetUs}/${node.periodUs}us (${u.toFixed(1)}%)`);
   }
+
+  const coreMetrics: CoreRmaMetric[] = Array.from(nodesByCore.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([coreId, coreNodes]) => {
+      const validNodes = coreNodes.filter((node) => node.periodUs > 0 && node.wcetUs >= 0);
+      const util = validNodes.reduce((acc, node) => acc + (node.wcetUs / node.periodUs) * 100, 0);
+      const bound = computeRmaBoundPct(validNodes.length);
+      return {
+        coreId,
+        taskCount: validNodes.length,
+        utilizationPct: Number(util.toFixed(2)),
+        rmaBoundPct: Number(bound.toFixed(2)),
+      };
+    });
+
+  const overloadedCores = coreMetrics.filter((c) => c.utilizationPct > 100);
+  const rmaWarnCores = coreMetrics.filter(
+    (c) => c.utilizationPct <= 100 && c.utilizationPct > c.rmaBoundPct
+  );
 
   const rmaBoundPct = computeRmaBoundPct(n);
   const roundedUtil = Number(totalUtil.toFixed(2));
   const roundedRma = Number(rmaBoundPct.toFixed(2));
+  const coreSummary = coreMetrics
+    .map((c) => `Core ${c.coreId}=${c.utilizationPct.toFixed(1)}% (bound ${c.rmaBoundPct.toFixed(1)}%, n=${c.taskCount})`)
+    .join(', ');
 
   if (invalidPeriodNodes.length > 0) {
     issues.push({
@@ -198,38 +251,44 @@ export function verifyQnxSystem(system: QnxSystemPreset): VerificationReport {
       affectedIds: invalidPeriodNodes,
       remediation: 'Set positive periodUs >= wcetUs for all real-time threads.',
     });
-  } else if (totalUtil > 100) {
+  } else if (overloadedCores.length > 0) {
+    const badCoreIds = new Set(overloadedCores.map((c) => c.coreId));
     issues.push({
       id: 'issue-wcet-overload',
       severity: 'CRITICAL',
       ruleCode: 'QNX-WCET-003',
-      title: 'CPU Utilization Exceeds 100% — Deterministic Deadline Miss Guaranteed',
-      deterministicProof: `Total utilization U = sum(Ci/Ti) = ${roundedUtil.toFixed(2)}% > 100.00% (Liu-Layland RMA bound for n=${n} is ${roundedRma.toFixed(2)}%). Breakdown: ${breakdown.join(', ')}.`,
-      affectedIds: system.nodes.map((node) => node.id),
+      title: 'SMP Core Utilization Exceeds 100% — Deterministic Deadline Miss Guaranteed',
+      deterministicProof: `Per-core utilization exceeded 100% on [${overloadedCores.map((c) => `Core ${c.coreId}: ${c.utilizationPct.toFixed(2)}%`).join(', ')}]. SMP totals: ${coreSummary}. Task breakdown: ${breakdown.join(', ')}.`,
+      affectedIds: system.nodes
+        .filter((node) => badCoreIds.has(node.coreAffinity))
+        .map((node) => node.id),
       remediation:
-        'Reduce worst-case execution times (wcetUs), increase non-critical task periods (periodUs), or offload work across SMP cores.',
+        'Reduce worst-case execution times (wcetUs), increase non-critical task periods (periodUs), or rebalance coreAffinity across idle SMP cores.',
     });
-  } else if (totalUtil > rmaBoundPct) {
+  } else if (rmaWarnCores.length > 0) {
+    const warnCoreIds = new Set(rmaWarnCores.map((c) => c.coreId));
     issues.push({
       id: 'issue-wcet-rma-warn',
       severity: 'WARNING',
       ruleCode: 'QNX-WCET-003',
-      title: 'Utilization Exceeds Liu & Layland RMA Bound',
-      deterministicProof: `Total utilization U = ${roundedUtil.toFixed(2)}% exceeds conservative RMA bound ${roundedRma.toFixed(2)}% for n=${n} tasks (though <= 100%). Exact response-time analysis or ClockCycles() hyperperiod pinning is required. Breakdown: ${breakdown.join(', ')}.`,
-      affectedIds: system.nodes.map((node) => node.id),
+      title: 'SMP Core Utilization Exceeds Liu & Layland RMA Bound',
+      deterministicProof: `Per-core utilization exceeds Liu-Layland bound on [${rmaWarnCores.map((c) => `Core ${c.coreId}: ${c.utilizationPct.toFixed(2)}% > ${c.rmaBoundPct.toFixed(2)}%`).join(', ')}]. SMP totals: ${coreSummary}.`,
+      affectedIds: system.nodes
+        .filter((node) => warnCoreIds.has(node.coreAffinity))
+        .map((node) => node.id),
       remediation:
-        'Trim WCET margins or increase period slack so U <= RMA bound for guaranteed schedulability under arbitrary harmonic phasing.',
+        'Trim WCET margins, increase period slack, or offload tasks to underutilized SMP cores so every core satisfies U_core <= RMA_core.',
     });
   } else {
     issues.push({
       id: 'issue-wcet-pass',
       severity: 'PASS',
       ruleCode: 'QNX-WCET-003',
-      title: 'Rate-Monotonic Schedulability Guaranteed',
+      title: 'SMP Rate-Monotonic Schedulability Guaranteed',
       deterministicProof:
         n === 0
           ? 'No active tasks scheduled (0.00% utilization).'
-          : `Total CPU utilization U = ${roundedUtil.toFixed(2)}% <= Liu-Layland RMA bound ${roundedRma.toFixed(2)}% (n=${n}). All periodic deadlines are deterministically met.`,
+          : `All ${coreMetrics.length} active SMP core(s) satisfy Liu & Layland RMA bounds (${coreSummary}; aggregate sum=${roundedUtil.toFixed(2)}%). All periodic deadlines are deterministically met.`,
       affectedIds: [],
       remediation: 'No action required. Maintain ClockCycles() watchdog guards on critical paths.',
     });
@@ -286,6 +345,7 @@ export function verifyQnxSystem(system: QnxSystemPreset): VerificationReport {
     isDeterministicSafe: !hasCritical && !hasWarning,
     totalCpuUtilizationPct: roundedUtil,
     rmaBoundPct: roundedRma,
+    coreMetrics,
     executionTimeMs,
     issues,
   };
@@ -295,7 +355,7 @@ export function autoFixQnxSystem(system: QnxSystemPreset): QnxSystemPreset {
   const cloned: QnxSystemPreset = JSON.parse(JSON.stringify(system));
   const nodeMap = new Map(cloned.nodes.map((n) => [n.id, n]));
 
-  // 1. Break any MsgSend_Sync cycles by converting the back-edge (lowest priority sender or last edge in cycle) to Pulse_Async
+  // 1. Break any MsgSend_Sync cycles by converting the back-edge to Pulse_Async
   let safetyCounter = 0;
   while (safetyCounter < 25) {
     safetyCounter++;
@@ -307,7 +367,6 @@ export function autoFixQnxSystem(system: QnxSystemPreset): QnxSystemPreset {
     );
     if (candidateEdges.length === 0) break;
 
-    // Pick edge whose source has lower priority (typical reverse callback) or last edge
     candidateEdges.sort((a, b) => {
       const pa = nodeMap.get(a.fromNodeId)?.priority ?? 0;
       const pb = nodeMap.get(b.fromNodeId)?.priority ?? 0;
@@ -318,8 +377,48 @@ export function autoFixQnxSystem(system: QnxSystemPreset): QnxSystemPreset {
     edgeToBreak.channelSymbol = edgeToBreak.channelSymbol.replace('CHID', 'PULSE');
   }
 
-  // 2. Fix SCHED_FIFO priority inversions on remaining MsgSend_Sync edges (topological passes)
-  for (let pass = 0; pass < cloned.nodes.length + 2; pass++) {
+  // 2. Fix WCET / Period budgets per SMP core so each core satisfies its Liu & Layland RMA bound
+  for (const node of cloned.nodes) {
+    if (node.periodUs <= 0) node.periodUs = 10000;
+    if (node.wcetUs <= 0) node.wcetUs = 200;
+  }
+
+  const cores = new Map<number, QnxProcessNode[]>();
+  for (const node of cloned.nodes) {
+    const arr = cores.get(node.coreAffinity) ?? [];
+    arr.push(node);
+    cores.set(node.coreAffinity, arr);
+  }
+
+  for (const coreNodes of cores.values()) {
+    const coreBound = computeRmaBoundPct(coreNodes.length);
+    const coreUtil = coreNodes.reduce((acc, node) => acc + (node.wcetUs / node.periodUs) * 100, 0);
+    if (coreUtil > coreBound - 2) {
+      const targetUtil = Math.max(30, coreBound - 5);
+      const scaleFactor = targetUtil / coreUtil;
+      for (const node of coreNodes) {
+        node.wcetUs = Math.max(50, Math.floor(node.wcetUs * scaleFactor));
+      }
+    }
+  }
+
+  // 3. Jointly enforce RMPA (per coreAffinity) and synchronous MsgSend_Sync server priority ceiling
+  for (let pass = 0; pass < cloned.nodes.length + 4; pass++) {
+    // RMPA monotonic priority per core (shorter period >= longer period priority)
+    for (const coreNodes of cores.values()) {
+      const sortedByPeriodDesc = [...coreNodes].sort((a, b) => b.periodUs - a.periodUs);
+      for (let i = 0; i < sortedByPeriodDesc.length; i++) {
+        for (let j = i + 1; j < sortedByPeriodDesc.length; j++) {
+          const longer = sortedByPeriodDesc[i];
+          const shorter = sortedByPeriodDesc[j];
+          if (shorter.periodUs < longer.periodUs && shorter.priority < longer.priority) {
+            shorter.priority = Math.min(63, longer.priority);
+          }
+        }
+      }
+    }
+
+    // MsgSend_Sync priority ceiling alignment (server >= client)
     for (const edge of cloned.edges) {
       if (edge.mechanism !== 'MsgSend_Sync') continue;
       const client = nodeMap.get(edge.fromNodeId);
@@ -327,28 +426,10 @@ export function autoFixQnxSystem(system: QnxSystemPreset): QnxSystemPreset {
       if (!client || !server) continue;
 
       if (server.priority < client.priority) {
-        server.priority = Math.min(63, client.priority + 2);
+        server.priority = Math.min(63, client.priority);
       }
       if (client.role === 'resmgr' && client.priority > server.priority) {
-        server.priority = Math.min(63, client.priority + 2);
-      }
-    }
-  }
-
-  // 3. Fix WCET / Period budgets if utilization > RMA bound
-  const n = cloned.nodes.length;
-  if (n > 0) {
-    for (const node of cloned.nodes) {
-      if (node.periodUs <= 0) node.periodUs = 10000;
-      if (node.wcetUs <= 0) node.wcetUs = 200;
-    }
-    const rmaBoundPct = computeRmaBoundPct(n);
-    const totalUtil = cloned.nodes.reduce((acc, node) => acc + (node.wcetUs / node.periodUs) * 100, 0);
-    if (totalUtil > rmaBoundPct - 2) {
-      const targetUtil = Math.max(30, rmaBoundPct - 5);
-      const scaleFactor = targetUtil / totalUtil;
-      for (const node of cloned.nodes) {
-        node.wcetUs = Math.max(50, Math.floor(node.wcetUs * scaleFactor));
+        server.priority = Math.min(63, client.priority);
       }
     }
   }

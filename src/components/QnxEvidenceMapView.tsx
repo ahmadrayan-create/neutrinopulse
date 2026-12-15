@@ -9,40 +9,46 @@ interface EvidenceRow {
 
 const EVIDENCE_ROWS: EvidenceRow[] = [
   {
-    primitive: 'ChannelCreate() / ConnectAttach() / MsgSend() / MsgReceive() / MsgReply()',
-    repoPath: 'src/engine/qnxArtifactGenerator.ts & qnx-artifacts/src/neutrino_ipc_server.c',
-    verification: 'Rule QNX-IPC-001 (DFS SEND-blocked deadlock cycle detector)',
-    targetUse: 'Synchronous microkernel IPC & bounded TimerTimeout() client-server transport',
+    primitive: 'dispatch_create() / name_attach(dpp, ...) / message_attach() / MsgReply()',
+    repoPath: 'qnx-artifacts/src/neutrino_ipc_server.c:89-147 & src/engine/qnxArtifactGenerator.ts:162-215',
+    verification: 'Rule QNX-IPC-001 (src/engine/qnxDeterministicVerifier.ts:16-119 DFS cycle check)',
+    targetUse: 'Unified GNS + resource manager dispatch loop preventing orphaned channel descriptors',
+  },
+  {
+    primitive: 'name_open() / TimerTimeout() / MsgSend() / ClockCycles()',
+    repoPath: 'qnx-artifacts/src/neutrino_ipc_client.c:42-72 & src/engine/qnxArtifactGenerator.ts:285-305',
+    verification: 'Rule QNX-IPC-001 & bounded SEND/REPLY timeout enforcement',
+    targetUse: 'Deterministic microkernel IPC client with SYSPAGE_ENTRY(qtime)->cycles_per_sec latency logging',
   },
   {
     primitive: 'resmgr_attach() / iofunc_func_init() / ThreadCtl(_NTO_TCTL_IO)',
-    repoPath: 'src/data/presets.ts & qnx-artifacts/src/neutrino_ipc_server.c',
-    verification: 'Rule QNX-SCHED-002 (Resource manager priority-ceiling check)',
-    targetUse: 'User-space hardware drivers (/dev/lidar0, /dev/infusion_valve, /dev/hailo0)',
+    repoPath: 'qnx-artifacts/src/neutrino_ipc_server.c:81-119 & src/data/presets.ts:10-25',
+    verification: 'Rule QNX-SCHED-002 (src/engine/qnxDeterministicVerifier.ts:121-200 ceiling & RMPA)',
+    targetUse: 'User-space hardware resource managers (/dev/lidar0, /dev/infusion_valve, /dev/hailo0)',
   },
   {
-    primitive: 'SCHED_FIFO / SCHED_RR / ClockCycles() / SYSPAGE_ENTRY(qtime)',
-    repoPath: 'src/engine/qnxDeterministicVerifier.ts & src/components/WcetOscilloscope.tsx',
-    verification: 'Rule QNX-WCET-003 (Liu & Layland RMA utilization bound & 10ms oscilloscope)',
-    targetUse: 'Deterministic sub-microsecond latency budgeting and thread preemption analysis',
+    primitive: 'SCHED_FIFO / SCHED_RR / SMP coreAffinity / Liu-Layland RMA',
+    repoPath: 'src/engine/qnxDeterministicVerifier.ts:202-295 & src/components/WcetOscilloscope.tsx',
+    verification: 'Rule QNX-WCET-003 (Per-core SMP coreMetrics utilization & 10ms swimlane oscilloscope)',
+    targetUse: 'Deterministic multi-core scheduling & ClockCycles() execution slack telemetry',
   },
   {
     primitive: 'QNX POSIX Publish-Subscribe (/pps/...)',
-    repoPath: 'src/data/presets.ts & qnx-artifacts/neutrinopulse-rpi5.build',
-    verification: 'Rule QNX-BUILD-004 (Verifies pps -m /pps daemon startup when enablePps=true)',
+    repoPath: 'src/data/presets.ts:52-65 & qnx-artifacts/neutrinopulse-rpi5.build:19-20',
+    verification: 'Rule QNX-BUILD-004 (src/engine/qnxDeterministicVerifier.ts:297-339)',
     targetUse: 'Non-blocking delta state exchange (/pps/qnx/vehicle/aeb, /pps/perception/objects)',
   },
   {
-    primitive: 'qcc (-Vgcc_ntox86_64, -Vgcc_ntoaarch64le) & CMake QNX Toolchain',
-    repoPath: 'qnx-artifacts/Makefile & qnx-artifacts/qnx-toolchain.cmake',
-    verification: 'Rule QNX-BUILD-004 (Validates qcc target flag alignment against targetArch)',
+    primitive: 'qcc (-Vgcc_ntox86_64, -Vgcc_ntoaarch64le) & CMake / Make',
+    repoPath: 'qnx-artifacts/Makefile:1-35, CMakeLists.txt:1-11, qnx-toolchain.cmake:1-25',
+    verification: 'Rule QNX-BUILD-004 (qcc target flag alignment + .zip project bundle export)',
     targetUse: 'Cross-compilation for QEMU x86_64 / aarch64le and Raspberry Pi 5',
   },
   {
-    primitive: 'mkifs .build IFS Script (procnto-smp-instr, [+script], slogger2)',
-    repoPath: 'src/engine/qnxArtifactGenerator.ts & qnx-artifacts/neutrinopulse-rpi5.build',
-    verification: 'Rule QNX-BUILD-004 (Bootstrap, [+script], kernel image & slog2 check)',
-    targetUse: 'Bootable QNX 8.0 target system image generation',
+    primitive: 'mkifs .build IFS Script (procnto-smp-instr, devc-serminiuart, slogger2)',
+    repoPath: 'qnx-artifacts/neutrinopulse-rpi5.build:6-49 & src/engine/qnxArtifactGenerator.ts:389-447',
+    verification: 'Rule QNX-BUILD-004 (Bootstrap, [+script], serial console reopen, kernel & slog2)',
+    targetUse: 'Bootable QNX SDP 8.0 target IFS image packaging',
   },
 ];
 
@@ -54,7 +60,7 @@ export const QnxEvidenceMapView: React.FC = () => {
           Evidence of QNX SDP 8.0 Use &amp; Deterministic Architecture Boundary
         </h1>
         <p className="mt-1 text-xs leading-relaxed text-[#9CA3AF]">
-          Every QNX Neutrino RTOS primitive modeled in NeutrinoPulse Studio is mapped directly to verifiable source artifacts and sub-millisecond deterministic checks running with zero network dependency.
+          Every QNX Neutrino RTOS primitive modeled in NeutrinoPulse Studio is mapped directly to verifiable source artifacts with exact file/line citations and sub-millisecond deterministic checks running with zero network dependency.
         </p>
 
         {/* Custom SVG Boundary Diagram */}
@@ -96,10 +102,10 @@ export const QnxEvidenceMapView: React.FC = () => {
               QNX-IPC-001: DFS MsgSend() Cycles
             </text>
             <text x="324" y="90" fill="#F3F4F6" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
-              QNX-SCHED-002: SCHED_FIFO Inversion
+              QNX-SCHED-002: Ceiling &amp; RMPA
             </text>
             <text x="324" y="110" fill="#F3F4F6" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
-              QNX-WCET-003: Liu-Layland RMA Math
+              QNX-WCET-003: SMP Core RMA Math
             </text>
             <text x="324" y="130" fill="#F3F4F6" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
               QNX-BUILD-004: qcc &amp; .build IFS
@@ -124,13 +130,13 @@ export const QnxEvidenceMapView: React.FC = () => {
               neutrino_ipc_client.c
             </text>
             <text x="630" y="110" fill="#9CA3AF" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
-              Makefile (qcc x86_64/arm64)
+              Makefile + CMakeLists.txt
             </text>
             <text x="630" y="130" fill="#9CA3AF" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
               qnx-toolchain.cmake
             </text>
             <text x="630" y="150" fill="#00E5A8" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
-              mkifs target.build IFS
+              mkifs target.build + .zip
             </text>
           </svg>
         </div>
@@ -142,7 +148,7 @@ export const QnxEvidenceMapView: React.FC = () => {
           <thead>
             <tr className="border-b border-[#1F2937] bg-[#0B0E11] font-mono text-[11px] text-[#9CA3AF]">
               <th className="px-4 py-3 font-semibold">QNX SDP 8.0 Primitive / Artifact</th>
-              <th className="px-4 py-3 font-semibold">Repository Path</th>
+              <th className="px-4 py-3 font-semibold">Exact Repository Path &amp; Lines</th>
               <th className="px-4 py-3 font-semibold">Deterministic Rule / Mechanism</th>
               <th className="px-4 py-3 font-semibold">Target Purpose</th>
             </tr>

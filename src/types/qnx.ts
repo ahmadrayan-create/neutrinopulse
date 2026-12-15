@@ -63,10 +63,18 @@ export interface VerificationIssue {
   remediation: string;
 }
 
+export interface CoreRmaMetric {
+  coreId: number;
+  taskCount: number;
+  utilizationPct: number;
+  rmaBoundPct: number;
+}
+
 export interface VerificationReport {
   isDeterministicSafe: boolean;
   totalCpuUtilizationPct: number;
   rmaBoundPct: number;
+  coreMetrics: CoreRmaMetric[];
   executionTimeMs: number;
   issues: VerificationIssue[];
 }
@@ -75,6 +83,7 @@ export interface GeneratedArtifacts {
   serverC: string;
   clientC: string;
   makefile: string;
+  cmakeLists: string;
   cmakeToolchain: string;
   ifsBuildFile: string;
 }

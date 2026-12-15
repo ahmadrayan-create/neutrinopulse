@@ -66,19 +66,22 @@ test('computeRmaBoundPct matches Liu & Layland formula', () => {
   assert.ok(bound2 > 82.8 && bound2 < 82.9);
 });
 
-test('verifyQnxSystem passes valid deterministic topology', () => {
+test('verifyQnxSystem passes valid deterministic topology and computes SMP coreMetrics', () => {
   const report = verifyQnxSystem(baseSafePreset);
   assert.equal(report.isDeterministicSafe, true);
   assert.equal(report.totalCpuUtilizationPct, 12);
+  assert.equal(report.coreMetrics.length, 2);
+  assert.equal(report.coreMetrics[0].utilizationPct, 8);
+  assert.equal(report.coreMetrics[1].utilizationPct, 4);
   assert.ok(report.issues.every((i) => i.severity === 'PASS'));
 });
 
-test('detectMsgSendCycles catches circular MsgSend deadlock and autoFix resolves it', () => {
+test('detectMsgSendCycles catches circular MsgSend deadlock, core overload, and autoFix resolves all', () => {
   const broken: QnxSystemPreset = {
     ...baseSafePreset,
     nodes: [
-      { ...baseSafePreset.nodes[0], priority: 35, wcetUs: 4500, periodUs: 5000 },
-      { ...baseSafePreset.nodes[1], priority: 10, wcetUs: 3000, periodUs: 5000 },
+      { ...baseSafePreset.nodes[0], priority: 35, wcetUs: 3600, periodUs: 5000, coreAffinity: 0 },
+      { ...baseSafePreset.nodes[1], priority: 10, wcetUs: 2200, periodUs: 5000, coreAffinity: 0 },
     ],
     edges: [
       ...baseSafePreset.edges,
@@ -108,6 +111,38 @@ test('detectMsgSendCycles catches circular MsgSend deadlock and autoFix resolves
   assert.equal(reportAfter.isDeterministicSafe, true);
 });
 
+test('SMP multi-core: 60% on Core 0 + 60% on Core 1 passes QNX-WCET-003', () => {
+  const smpBalanced: QnxSystemPreset = {
+    ...baseSafePreset,
+    nodes: [
+      { ...baseSafePreset.nodes[0], wcetUs: 3000, periodUs: 5000, coreAffinity: 0, priority: 24 },
+      { ...baseSafePreset.nodes[1], wcetUs: 3000, periodUs: 5000, coreAffinity: 1, priority: 30 },
+    ],
+  };
+  const report = verifyQnxSystem(smpBalanced);
+  assert.equal(report.totalCpuUtilizationPct, 120);
+  assert.equal(report.isDeterministicSafe, true);
+  assert.ok(report.issues.some((i) => i.ruleCode === 'QNX-WCET-003' && i.severity === 'PASS'));
+});
+
+test('RMPA check flags shorter-period task with lower priority on shared core and autoFix repairs it', () => {
+  const rmpaBad: QnxSystemPreset = {
+    ...baseSafePreset,
+    nodes: [
+      { ...baseSafePreset.nodes[0], wcetUs: 200, periodUs: 2000, priority: 15, coreAffinity: 0 },
+      { ...baseSafePreset.nodes[1], wcetUs: 400, periodUs: 10000, priority: 25, coreAffinity: 0 },
+    ],
+    edges: [],
+  };
+  const before = verifyQnxSystem(rmpaBad);
+  assert.equal(before.isDeterministicSafe, false);
+  assert.ok(before.issues.some((i) => i.ruleCode === 'QNX-SCHED-002' && i.severity === 'WARNING'));
+
+  const fixed = autoFixQnxSystem(rmpaBad);
+  const after = verifyQnxSystem(fixed);
+  assert.equal(after.isDeterministicSafe, true);
+});
+
 test('verifyQnxSystem handles empty node list without NaN', () => {
   const emptyPreset: QnxSystemPreset = {
     ...baseSafePreset,
@@ -117,4 +152,5 @@ test('verifyQnxSystem handles empty node list without NaN', () => {
   const report = verifyQnxSystem(emptyPreset);
   assert.equal(Number.isNaN(report.totalCpuUtilizationPct), false);
   assert.equal(report.totalCpuUtilizationPct, 0);
+  assert.equal(report.coreMetrics.length, 0);
 });
